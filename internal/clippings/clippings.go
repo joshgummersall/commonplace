@@ -3,7 +3,7 @@
 //
 // Both devices share the file structure: entries end with "==========", and
 // each entry is a title line, a header line, a blank line, and the body.
-// They differ in the header:
+// They differ in the header, which CrossPoint can wrap over several lines:
 //
 //	Kindle:     - Your Highlight on page 4 | Location 399-403 | Added on Tuesday, March 15, 2022 10:50:24 PM
 //	CrossPoint: - Your Highlight on Page 49 | <chapter> | Added on Saturday, October 24, 2026, 10:19 AM
@@ -81,7 +81,8 @@ func (w Warning) String() string {
 
 // headerParser parses one dialect's header line into c. It returns
 // errNotThisDialect when the header's shape does not match, and any other
-// error when the shape matches but a field (the date) does not parse.
+// error when the shape matches but a field (the date) does not parse. c's
+// title and author are already set.
 type headerParser func(header string, loc *time.Location, c *Clipping) error
 
 var errNotThisDialect = errors.New("header does not match dialect")
@@ -122,6 +123,9 @@ func Parse(r io.Reader, dialect Dialect, loc *time.Location) ([]Clipping, []Warn
 	}
 	if len(entries) == 0 {
 		return nil, nil, nil
+	}
+	for i, e := range entries {
+		entries[i] = joinCrossPointHeader(e)
 	}
 	if dialect == "" {
 		if dialect, err = detect(entries[0], loc); err != nil {
@@ -175,7 +179,9 @@ func matchingDialect(e rawEntry, loc *time.Location) Dialect {
 		return ""
 	}
 	for d, parse := range parsers {
-		if err := parse(e.lines[1], loc, &Clipping{}); err == nil {
+		c := &Clipping{}
+		c.Title, c.Author = splitTitleAuthor(e.lines[0])
+		if err := parse(e.lines[1], loc, c); err == nil {
 			return d
 		}
 	}
